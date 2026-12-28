@@ -32,6 +32,9 @@ spring:
         "[spring.json.value.default.type]": com.orderprocessing.orderservice.event.OrderCreatedEvent
         "[spring.json.trusted.packages]": com.orderprocessing.orderservice.event
         "[spring.json.use.type.headers]": false
+        "[max.poll.records]": 100
+        "[max.poll.interval.ms]": 300000
+        "[partition.assignment.strategy]": org.apache.kafka.clients.consumer.CooperativeStickyAssignor
 
 
     listener:
