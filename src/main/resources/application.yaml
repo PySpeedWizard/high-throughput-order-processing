@@ -1,0 +1,50 @@
+server:
+  port: 8082
+spring:
+  application:
+    name: order-service
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/orderdb
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+  kafka:
+    bootstrap-servers: localhost:9094
+
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
+      properties:
+        "[linger.ms]": 10
+        "[batch.size]": 32768
+        "[compression.type]": lz4
+        "[acks]": all
+        "[enable.idempotence]": true
+    consumer:
+      bootstrap-servers: localhost:9094
+      group-id: order-service-group
+      enable-auto-commit: false
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JacksonJsonDeserializer
+      properties:
+        "[spring.json.value.default.type]": com.orderprocessing.orderservice.event.OrderCreatedEvent
+        "[spring.json.trusted.packages]": com.orderprocessing.orderservice.event
+        "[spring.json.use.type.headers]": false
+
+
+    listener:
+        ack-mode: batch
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    prometheus:
+      access: unrestricted
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
