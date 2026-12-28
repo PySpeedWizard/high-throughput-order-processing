@@ -1,0 +1,195 @@
+# High-Throughput Order Processing System
+
+A backend system designed to demonstrate high-throughput order processing using **Java, Spring Boot, Apache Kafka, and PostgreSQL**. The project explores asynchronous event-driven processing, Kafka producer batching, consumer batch processing, and performance optimization through load testing.
+
+## Architecture
+
+![High-Throughput Order Processing System Architecture](docs/architecture.png)
+
+### Order Lifecycle
+
+1. **Order Creation:** Client sends an order request to the Spring Boot REST API.
+2. **Initial Persistence:** `OrderService` saves the order to PostgreSQL (`orders` table).
+3. **Event Publishing:** An `OrderCreatedEvent` is created from the saved order and published to Kafka's `orders` topic.
+4. **Event Consumption:** Kafka consumer group `order-service-group` consumes events from the topic partitions.
+5. **Order Processing:** `OrderProcessingService` handles the event and processing logic.
+6. **Processing Persistence:** Processing status and details are stored in PostgreSQL (`order_processing` table).
+
+## Tech Stack
+
+| Technology | Purpose |
+|---|---|
+| Java 21 | Backend development |
+| Spring Boot | Application framework |
+| Spring Kafka | Kafka integration |
+| Apache Kafka | Event streaming and asynchronous processing |
+| PostgreSQL | Relational data persistence |
+| Spring Data JPA / Hibernate | ORM and database access |
+| Flyway | Database schema migrations |
+| Docker Compose | Infrastructure management |
+| k6 | Load testing |
+| Spring Boot Actuator | Application health and metrics |
+| Prometheus | Metrics collection |
+| Grafana | Metrics visualization |
+
+## Key Features
+
+- RESTful API for order creation
+- PostgreSQL persistence before Kafka event publishing
+- Event-driven asynchronous order processing
+- Kafka producer batching
+- LZ4 compression
+- Idempotent Kafka producer configuration
+- Kafka consumer group-based processing
+- Batch listener acknowledgment
+- PostgreSQL persistence for processing results
+- Database schema management using Flyway
+- Load testing using k6
+- Application metrics and monitoring integration
+
+## Kafka Configuration
+
+| Configuration | Value |
+|---|---|
+| Topic | `orders` |
+| Partitions | 3 |
+| Consumer Group | `order-service-group` |
+| Producer Batch Size | 32 KB |
+| Producer Linger | 10 ms |
+| Compression | LZ4 |
+| Producer Acknowledgment | `acks=all` |
+| Producer Idempotence | Enabled |
+| Consumer Auto Commit | Disabled |
+| Consumer Ack Mode | Batch |
+| Offset Reset | `earliest` |
+
+## Performance Benchmark
+
+Load testing was performed using k6 with 200 virtual users over 5 minutes.
+
+| Metric | Baseline Run 7 | Optimized Run 8 |
+|---|---:|---:|
+| Virtual Users | 200 | 200 |
+| Duration | 5 minutes | 5 minutes |
+| Total Requests | 1,613,301 | 1,800,323 |
+| Throughput | 5,376.82 req/s | 6,000.36 req/s |
+| Average Latency | 37.13 ms | 33.26 ms |
+| p95 Latency | 78.87 ms | 66.15 ms |
+| HTTP Failures | 0% | 0% |
+
+### Performance Improvements
+
+- Throughput increased by **11.60%**
+- Average latency reduced by **10.42%**
+- p95 latency reduced by **16.13%**
+- **187,022 additional requests** processed during the benchmark
+
+*Benchmark figures are based on the recorded test results.*
+
+## Project Structure
+
+```text
+order-service/
+├── src/
+│   ├── main/
+│   │   ├── java/
+│   │   │   └── com/orderprocessing/orderservice/
+│   │   │       ├── controller/
+│   │   │       ├── dto/
+│   │   │       ├── entity/
+│   │   │       ├── event/
+│   │   │       ├── kafka/
+│   │   │       ├── repository/
+│   │   │       └── service/
+│   │   └── resources/
+│   │       ├── application.yaml
+│   │       └── db/migration/
+│   └── test/
+├── pom.xml
+├── mvnw
+├── .gitignore
+└── README.md
+```
+
+## Running the Project
+
+### Prerequisites
+
+- Java 21
+- Docker
+- Docker Compose
+- Git
+
+### 1. Clone the Repository
+
+```bash
+git clone https://github.com/PySpeedWizard/high-throughput-order-processing.git
+cd high-throughput-order-processing
+```
+
+### 2. Start Infrastructure
+
+Start Kafka and PostgreSQL using the project's Docker Compose configuration.
+
+```bash
+docker compose up -d
+```
+
+### 3. Configure Environment Variables
+
+Configure the following environment variables for the Spring Boot application:
+
+```text
+DB_USERNAME=orderuser
+DB_PASSWORD=orderpass
+```
+
+Configure the database URL and Kafka bootstrap server according to your local environment.
+
+### 4. Run the Spring Boot Application
+
+```bash
+./mvnw spring-boot:run
+```
+
+The application runs on port `8082` by default.
+
+## Monitoring
+
+The application exposes health and metrics endpoints through Spring Boot Actuator.
+
+Configured endpoint exposure includes:
+
+- Health
+- Info
+- Metrics
+- Prometheus
+
+Prometheus and Grafana can be used for metrics collection and visualization when configured in the infrastructure.
+
+## Learning Outcomes
+
+Through this project, I explored:
+
+- Kafka producer batching and its effect on throughput
+- Event-driven backend architecture
+- Kafka partitioning and consumer groups
+- Batch consumer processing
+- PostgreSQL persistence and database bottlenecks
+- Load testing and performance analysis
+- Monitoring backend application metrics
+- Reliability considerations in database and Kafka interactions
+
+## Acknowledgment
+
+This project was inspired by a technical discussion with **Sharath Kumar Reddy Suram** on LinkedIn about Kafka producer batching, consumer processing, partitioning, and reliability considerations.
+
+His technical insights motivated me to implement and explore these concepts through a practical Spring Boot project.
+
+## Author
+
+**Gopal Suresh Masulkar**
+
+Java Backend Developer | Spring Boot | Apache Kafka | PostgreSQL
+
+GitHub: [PySpeedWizard](https://github.com/PySpeedWizard)
