@@ -38,7 +38,7 @@ A backend system designed to demonstrate high-throughput order processing using 
 - PostgreSQL persistence before Kafka event publishing
 - Event-driven asynchronous order processing
 - Kafka producer batching
-- LZ4 compression
+- Configurable compression
 - Idempotent Kafka producer configuration
 - Kafka consumer group-based processing
 - Batch listener acknowledgment
@@ -49,6 +49,8 @@ A backend system designed to demonstrate high-throughput order processing using 
 
 ## Kafka Configuration
 
+### Current Configuration
+
 | Configuration | Value |
 |---|---|
 | Topic | `orders` |
@@ -56,16 +58,24 @@ A backend system designed to demonstrate high-throughput order processing using 
 | Consumer Group | `order-service-group` |
 | Producer Batch Size | 32 KB |
 | Producer Linger | 10 ms |
-| Compression | LZ4 |
+| Compression | `none` |
 | Producer Acknowledgment | `acks=all` |
 | Producer Idempotence | Enabled |
 | Consumer Auto Commit | Disabled |
 | Consumer Ack Mode | Batch |
+| Consumer Concurrency | 3 |
+| Consumer Max Poll Records | 100 |
+| Consumer Max Poll Interval | 300000 ms |
+| Partition Assignment | CooperativeStickyAssignor |
 | Offset Reset | `earliest` |
+
+The current producer configuration uses compression disabled based on the observed local k6 benchmark results. Compression settings remain subject to further performance evaluation.
 
 ## Performance Benchmark
 
 Load testing was performed using k6 with 200 virtual users over 5 minutes.
+
+### Original Benchmark Results
 
 | Metric | Baseline Run 7 | Optimized Run 8 |
 |---|---:|---:|
@@ -85,6 +95,37 @@ Load testing was performed using k6 with 200 virtual users over 5 minutes.
 - **187,022 additional requests** processed during the benchmark
 
 *Benchmark figures are based on the recorded test results.*
+
+### Kafka Configuration Tuning Experiments — December 29, 2026
+
+Additional experiments were conducted to evaluate the effect of Kafka producer and consumer configuration changes on API performance.
+
+| Run | Experiment | Total Requests | Throughput | Avg Latency | p95 Latency | HTTP Failures |
+|---|---|---:|---:|---:|---:|---:|
+| Run 9 | Producer Tune A: `linger.ms=15`, `batch.size=65536` | 1,384,101 | 4,613.35 req/s | 43.28 ms | 88.64 ms | 0% |
+| Run 10 | Consumer configuration verification: `max.poll.records=100` | 1,367,497 | 4,556.87 req/s | 43.74 ms | 89.32 ms | 0% |
+| Run 11 | Consumer Tune: `max.poll.records=500` | 1,241,093 | 4,136.11 req/s | 48.27 ms | 96.62 ms | 0% |
+| Run 12 | Producer Compression Tune: `compression.type=none`, `linger.ms=10` | 1,441,346 | 4,804.04 req/s | 41.56 ms | 83.65 ms | 0% |
+| Run 13 | Producer Compression Tune: `compression.type=lz4`, `linger.ms=10` | 1,339,238 | 4,463.46 req/s | 44.73 ms | 92.60 ms | 0% |
+
+All these reported experiments used:
+
+- 200 virtual users
+- 5-minute duration
+- 0% HTTP failure rate
+- 100% checks passed
+
+### Observations from Kafka Tuning
+
+- Increasing `max.poll.records` from 100 to 500 did not improve the observed HTTP performance.
+- The producer batching experiment with `linger.ms=15` and `batch.size=65536` performed worse than the earlier configuration.
+- In the comparable producer compression tests, `compression.type=none` achieved higher HTTP throughput than `lz4`.
+- Run 12 achieved **4,804.04 req/s**, compared with **4,463.46 req/s** in Run 13.
+- The producer compression comparison was performed with the same `linger.ms=10` and `batch.size=32768` values.
+
+These results reflect the measured behavior of the local test environment and workload. They do not establish that the same configuration will perform better in every Kafka deployment.
+
+**Important:** k6 measures HTTP API throughput and response latency. Kafka consumer processing throughput and end-to-end order completion require separate measurements, including consumer lag and database record validation.
 
 ## Project Structure
 
@@ -179,6 +220,7 @@ Through this project, I explored:
 - Load testing and performance analysis
 - Monitoring backend application metrics
 - Reliability considerations in database and Kafka interactions
+- Benchmark-driven configuration tuning
 
 ## Acknowledgment
 
