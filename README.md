@@ -145,50 +145,39 @@ This helps prevent duplicate records when the same order event is processed more
 
 ### Dead Letter Topic (DLT)
 
-A Dead Letter Topic is configured to handle Kafka events that fail processing after retry attempts.
+A `DefaultErrorHandler` with a `DeadLetterPublishingRecoverer` is configured for consumer failures.
 
-**Configuration and behavior:**
-- Failed records are retried using Spring Kafka's `DefaultErrorHandler`.
-- Retry backoff is configured with a 2-second interval and 3 retry attempts.
-- `DeadLetterPublishingRecoverer` is used to publish records that cannot be processed to the `orders-dlt` topic.
-- Failed events can be inspected separately instead of blocking normal processing.
+- Backoff: 2-second interval, 3 retry attempts.
+- Records that still fail are published to `orders-dlt`.
+
+**Current limitations (work in progress):**
+- `ErrorHandlingDeserializer` is not configured yet, so malformed messages are not routed to the DLT.
+- The batch listener does not yet identify the failed record with `BatchListenerFailedException`, so one failure can affect the whole batch.
 
 ### Reliability Testing
 
-**Database Upsert Testing**
-- Tested the idempotent database upsert behavior.
-- The upsert mechanism uses `order_id` as the conflict key to handle repeated processing without creating duplicate records.
-
-**DLT Testing**
-- Tested failure handling using an invalid Kafka event with a string value (`"order-1001"`) for the numeric `orderId` field.
-- The event triggered a Jackson deserialization failure.
-- Verified the consumer retry behavior through application logs.
-- Observed `DeadLetterPublishingRecoverer` attempting to route the failed event to `orders-dlt`.
-
-These tests helped explore how duplicate events and malformed messages can be handled in an event-driven order processing system.
+- Tested DLT handling with a simulated consumer exception and confirmed in Kafka UI that the test order reached `orders-dlt`.
+- Tested the idempotent database upsert: `order_id` is the conflict key, so repeated processing does not create duplicate rows.
 
 ## Project Structure
 
 ```text
-order-service/
+high-throughput-order-processing/
+├── docs/
+├── infrastructure/
+│   ├── docker-compose.yml
+│   └── prometheus.yml
+├── load-tests/
+│   └── order-load-test.js
 ├── src/
 │   ├── main/
-│   │   ├── java/
-│   │   │   └── com/orderprocessing/orderservice/
-│   │   │       ├── controller/
-│   │   │       ├── dto/
-│   │   │       ├── entity/
-│   │   │       ├── event/
-│   │   │       ├── kafka/
-│   │   │       ├── repository/
-│   │   │       └── service/
+│   │   ├── java/com/orderprocessing/orderservice/
 │   │   └── resources/
 │   │       ├── application.yaml
 │   │       └── db/migration/
 │   └── test/
 ├── pom.xml
 ├── mvnw
-├── .gitignore
 └── README.md
 ```
 
@@ -197,9 +186,9 @@ order-service/
 ### Prerequisites
 
 - Java 21
-- Docker
-- Docker Compose
 - Git
+- Docker Desktop (or Docker Engine with Docker Compose)
+- k6 (for load testing)
 
 ### 1. Clone the Repository
 
@@ -210,43 +199,43 @@ cd high-throughput-order-processing
 
 ### 2. Start Infrastructure
 
-Start Kafka and PostgreSQL using the project's Docker Compose configuration.
+Make sure Docker is running, then:
 
 ```bash
-docker compose up -d
+docker compose -f infrastructure/docker-compose.yml up -d
 ```
 
-### 3. Configure Environment Variables
+| Service | Address |
+|---|---|
+| Kafka | `localhost:9094` |
+| PostgreSQL | `localhost:5432` |
+| Kafka UI | http://localhost:8081 |
+| Prometheus | http://localhost:9090 |
+| Grafana | http://localhost:3000 |
 
-Configure the following environment variables for the Spring Boot application:
-
-```text
-DB_USERNAME=orderuser
-DB_PASSWORD=orderpass
-```
-
-Configure the database URL and Kafka bootstrap server according to your local environment.
-
-### 4. Run the Spring Boot Application
+### 3. Run the Application
 
 ```bash
+export DB_USERNAME=orderuser
+export DB_PASSWORD=orderpass
 ./mvnw spring-boot:run
 ```
 
-The application runs on port `8082` by default.
+The application runs on port `8082`.
+
+### 4. Run the Load Test
+
+With the application running, open another terminal:
+
+```bash
+k6 run load-tests/order-load-test.js
+```
 
 ## Monitoring
 
-The application exposes health and metrics endpoints through Spring Boot Actuator.
+Spring Boot Actuator exposes `health`, `info`, `metrics` and `prometheus` endpoints. Prometheus scrapes `/actuator/prometheus` every 5 seconds.
 
-Configured endpoint exposure includes:
-
-- Health
-- Info
-- Metrics
-- Prometheus
-
-Prometheus and Grafana can be used for metrics collection and visualization when configured in the infrastructure.
+To view metrics in Grafana, open http://localhost:3000 and add a Prometheus data source with the URL `http://prometheus:9090`. Dashboards are not yet included in the repository.
 
 ## Learning Outcomes
 
