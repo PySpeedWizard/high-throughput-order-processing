@@ -127,6 +127,46 @@ These results reflect the measured behavior of the local test environment and wo
 
 **Important:** k6 measures HTTP API throughput and response latency. Kafka consumer processing throughput and end-to-end order completion require separate measurements, including consumer lag and database record validation.
 
+
+## Reliability and Failure Handling
+
+This project includes reliability mechanisms to handle duplicate processing and failed Kafka events.
+
+### Idempotent Database Upserting
+
+PostgreSQL upsert logic is implemented using `ON CONFLICT (order_id) DO UPDATE`.
+
+This helps prevent duplicate records when the same order event is processed more than once. Instead of inserting a duplicate row, the existing record is updated based on the `order_id`.
+
+**Implementation:**
+- Uses PostgreSQL `ON CONFLICT (order_id) DO UPDATE`.
+- Supports idempotent database writes for repeated order events.
+- Helps handle duplicate event processing during retries or reprocessing.
+
+### Dead Letter Topic (DLT)
+
+A Dead Letter Topic is configured to handle Kafka events that fail processing after retry attempts.
+
+**Configuration and behavior:**
+- Failed records are retried using Spring Kafka's `DefaultErrorHandler`.
+- Retry backoff is configured with a 2-second interval and 3 retry attempts.
+- `DeadLetterPublishingRecoverer` is used to publish records that cannot be processed to the `orders-dlt` topic.
+- Failed events can be inspected separately instead of blocking normal processing.
+
+### Reliability Testing
+
+**Database Upsert Testing**
+- Tested the idempotent database upsert behavior.
+- The upsert mechanism uses `order_id` as the conflict key to handle repeated processing without creating duplicate records.
+
+**DLT Testing**
+- Tested failure handling using an invalid Kafka event with a string value (`"order-1001"`) for the numeric `orderId` field.
+- The event triggered a Jackson deserialization failure.
+- Verified the consumer retry behavior through application logs.
+- Observed `DeadLetterPublishingRecoverer` attempting to route the failed event to `orders-dlt`.
+
+These tests helped explore how duplicate events and malformed messages can be handled in an event-driven order processing system.
+
 ## Project Structure
 
 ```text
